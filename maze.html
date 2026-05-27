@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>랜덤 도트 미로 게임</title>
+    <style>
+        body {
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            text-align: center;
+        }
+        canvas {
+            background-color: #fff;
+            border: 4px solid #000;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        /* 고양이 보상 팝업 스타일 */
+        #reward-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            text-align: center;
+            z-index: 10;
+        }
+        #reward-modal img {
+            max-width: 400px;
+            max-height: 400px;
+            border-radius: 5px;
+            display: block;
+            margin-bottom: 15px;
+        }
+        #reward-modal button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        #reward-modal button:hover {
+            background-color: #45a049;
+        }
+        .info {
+            margin-bottom: 10px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="info">WASD 키를 움직여 미로를 탈출하세요! (초록색 타일이 탈출구)</div>
+    <canvas id="mazeCanvas"></canvas>
+</div>
+
+<div id="reward-modal">
+    <h2>🎉 탈출 성공! 🎉</h2>
+    <img id="cat-image" src="" alt="고양이 사진">
+    <button onclick="nextLevel()">다음 미로 도전하기</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('mazeCanvas');
+    const ctx = canvas.getContext('2d');
+    const modal = document.getElementById('reward-modal');
+    const catImage = document.getElementById('cat-image');
+
+    // 미로 설정 (홀수여야 알고리즘이 잘 작동합니다)
+    const cols = 31; 
+    const rows = 31;
+    const cellSize = 20; // 도트(셀) 크기
+
+    canvas.width = cols * cellSize;
+    canvas.height = rows * cellSize;
+
+    let maze = [];
+    let player = { x: 1, y: 1 };
+    let exit = { x: cols - 2, y: rows - 2 };
+    let isGameOver = false;
+
+    // 1. 미로 생성 알고리즘 (DFS 기반)
+    function generateMaze() {
+        maze = Array.from({ length: rows }, () => Array(cols).fill(1)); // 1은 벽(흑), 0은 길(백)
+
+        let stack = [];
+        let current = { x: 1, y: 1 };
+        maze[current.y][current.x] = 0;
+
+        while (true) {
+            let neighbors = [];
+            let dirs = [
+                { x: 0, y: -2 }, // 상
+                { x: 0, y: 2 },  // 하
+                { x: -2, y: 0 }, // 좌
+                { x: 2, y: 0 }   // 우
+            ];
+
+            dirs.forEach(d => {
+                let nx = current.x + d.x;
+                let ny = current.y + d.y;
+                if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && maze[ny][nx] === 1) {
+                    neighbors.push({ x: nx, y: ny, dir: d });
+                }
+            });
+
+            if (neighbors.length > 0) {
+                // 무작위 방향 선택
+                let next = neighbors[Math.floor(Math.random() * neighbors.length)];
+                
+                // 두 셀 사이의 벽을 허묾
+                maze[current.y + next.dir.y / 2][current.x + next.dir.x / 2] = 0;
+                maze[next.y][next.x] = 0;
+
+                stack.push(current);
+                current = { x: next.x, y: next.y };
+            } else if (stack.length > 0) {
+                current = stack.pop();
+            } else {
+                break;
+            }
+        }
+
+        // 플레이어 및 출구 초기화
+        player.x = 1;
+        player.y = 1;
+        maze[player.y][player.x] = 0;
+        maze[exit.y][exit.x] = 0; 
+    }
+
+    // 2. 화면 그리기
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 미로 그리기 (흑백 구분)
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (maze[r][c] === 1) {
+                    ctx.fillStyle = '#000000'; // 벽
+                } else {
+                    ctx.fillStyle = '#ffffff'; // 길
+                }
+                ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
+            }
+        }
+
+        // 탈출구 표시 (연한 초록색으로 힌트 제공, 원하시면 흰색 #ffffff으로 바꿔서 숨길 수 있습니다)
+        ctx.fillStyle = '#4CAF50';
+        ctx.fillRect(exit.x * cellSize, exit.y * cellSize, cellSize, cellSize);
+
+        // 플레이어 그리기 (빨간 점)
+        ctx.fillStyle = '#FF3333';
+        ctx.beginPath();
+        let centerX = player.x * cellSize + cellSize / 2;
+        let centerY = player.y * cellSize + cellSize / 2;
+        ctx.arc(centerX, centerY, cellSize / 3, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // 3. 플레이어 이동 조작 (WASD)
+    window.addEventListener('keydown', (e) => {
+        if (isGameOver) return;
+
+        let nextX = player.x;
+        let nextY = player.y;
+
+        switch (e.key.toLowerCase()) {
+            case 'w': nextY--; break;
+            case 's': nextY++; break;
+            case 'a': nextX--; break;
+            case 'd': nextX++; break;
+            default: return; // 다른 키는 무시
+        }
+
+        // 벽이 아니면 이동 가능
+        if (maze[nextY][nextX] === 0) {
+            player.x = nextX;
+            player.y = nextY;
+            draw();
+            checkWin();
+        }
+    });
+
+    // 4. 승리 조건 체크 및 고양이 사진 팝업
+    function checkWin() {
+        if (player.x === exit.x && player.y === exit.y) {
+            isGameOver = true;
+            
+            // Unsplash의 랜덤 고양이 이미지 API 활용 (캐시 방지를 위해 랜덤 쿼리 추가)
+            catImage.src = `https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=400&q=80&sig=${Math.random()}`;
+            
+            // 팝업 표시
+            modal.style.display = 'block';
+        }
+    }
+
+    // 5. 다음 게임 시작
+    function nextLevel() {
+        modal.style.display = 'none';
+        isGameOver = false;
+        generateMaze();
+        draw();
+    }
+
+    // 게임 최초 실행
+    generateMaze();
+    draw();
+</script>
+
+</body>
+</html>
